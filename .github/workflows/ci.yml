@@ -16,7 +16,6 @@ env:
   ECR_REGISTRY: public.ecr.aws
   ECR_REPO_URI: public.ecr.aws/l8l3n4o5/game-check
   ECR_IMAGE_TAG: wager
-  AWS_ROLE_ARN: arn:aws:iam::366339682200:role/GitHubActionsDeployRole
 
 jobs:
   # ============================================================
@@ -279,7 +278,7 @@ jobs:
           docker rm -fv wager-dast || true
           docker network rm zapnet || true
 
-# ============================================================
+  # ============================================================
   # STAGE 5: Push Single Verified Image to Amazon ECR Public
   # ============================================================
   stage-5-push-ecr:
@@ -303,7 +302,7 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_IAM_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Log in to Amazon ECR Public

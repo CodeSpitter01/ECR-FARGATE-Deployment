@@ -28,18 +28,18 @@ var (
 )
 
 type BetRecord struct {
-	ID           string  `json:"id"`
-	Game         string  `json:"game"`
-	Username     string  `json:"username"`
-	BetCents     int64   `json:"bet_cents"`
-	Multiplier   float64 `json:"multiplier"`
-	PayoutCents  int64   `json:"payout_cents"`
-	ProfitCents  int64   `json:"profit_cents"`
-	Outcome      string  `json:"outcome"` // "win", "loss", "push"
-	Detail       string  `json:"detail"`
-	TimestampMs  int64   `json:"timestamp_ms"`
-	Nonce        int64   `json:"nonce"`
-	IsSimulated  bool    `json:"is_simulated,omitempty"`
+	ID          string  `json:"id"`
+	Game        string  `json:"game"`
+	Username    string  `json:"username"`
+	BetCents    int64   `json:"bet_cents"`
+	Multiplier  float64 `json:"multiplier"`
+	PayoutCents int64   `json:"payout_cents"`
+	ProfitCents int64   `json:"profit_cents"`
+	Outcome     string  `json:"outcome"` // "win", "loss", "push"
+	Detail      string  `json:"detail"`
+	TimestampMs int64   `json:"timestamp_ms"`
+	Nonce       int64   `json:"nonce"`
+	IsSimulated bool    `json:"is_simulated,omitempty"`
 }
 
 type PerGameStat struct {
@@ -52,13 +52,13 @@ type PerGameStat struct {
 }
 
 type ActiveMinesGame struct {
-	ID            string  `json:"id"`
-	BetCents      int64   `json:"bet_cents"`
-	MineCount     int     `json:"mine_count"`
-	MinePositions []int   `json:"mine_positions"` // never serialized in API responses
-	Revealed      []int   `json:"revealed"`
-	Nonce         int64   `json:"nonce"`
-	StartedAtMs   int64   `json:"started_at_ms"`
+	ID            string `json:"id"`
+	BetCents      int64  `json:"bet_cents"`
+	MineCount     int    `json:"mine_count"`
+	MinePositions []int  `json:"mine_positions"` // never serialized in API responses
+	Revealed      []int  `json:"revealed"`
+	Nonce         int64  `json:"nonce"`
+	StartedAtMs   int64  `json:"started_at_ms"`
 }
 
 type User struct {

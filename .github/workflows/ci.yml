@@ -12,6 +12,11 @@ permissions:
 env:
   IMAGE_NAME: wager:ci
   APP_PORT: "8080"
+  AWS_REGION: ap-southeast-2
+  ECR_REGISTRY: public.ecr.aws
+  ECR_REPO_URI: public.ecr.aws/l8l3n4o5/game-check
+  ECR_IMAGE_TAG: wager
+  AWS_ROLE_ARN: arn:aws:iam::366339682200:role/GitHubActionsDeployRole
 
 jobs:
   # ============================================================
@@ -273,3 +278,47 @@ jobs:
         run: |
           docker rm -fv wager-dast || true
           docker network rm zapnet || true
+
+# ============================================================
+  # STAGE 5: Push Single Verified Image to Amazon ECR Public
+  # ============================================================
+  stage-5-push-ecr:
+    name: "Stage 5: Push to ECR Public"
+    needs: stage-4-dast-zap
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Download scanned image artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: wager-ci-image
+
+      - name: Load scanned Docker image
+        run: docker load -i wager-image.tar
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR Public
+        run: |
+          set -euo pipefail
+          aws ecr-public get-login-password --region us-east-1 \
+            | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
+
+      - name: Tag and push image to ECR Public
+        run: |
+          set -euo pipefail
+          docker tag "${IMAGE_NAME}" "${ECR_REPO_URI}:${ECR_IMAGE_TAG}"
+          docker push "${ECR_REPO_URI}:${ECR_IMAGE_TAG}"
+          echo "Pushed: ${ECR_REPO_URI}:${ECR_IMAGE_TAG}"
+
+      - name: Log out of Amazon ECR Public
+        if: always()
+        run: docker logout "${ECR_REGISTRY}" || true

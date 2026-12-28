@@ -16,6 +16,7 @@ env:
   ECR_REGISTRY: public.ecr.aws
   ECR_REPO_URI: public.ecr.aws/l8l3n4o5/game-check
   ECR_IMAGE_TAG: wager
+  AWS_IAM_ROLE: arn:aws:iam::366339682200:role/GitHubActionsDeployRole
 
 jobs:
   # ============================================================
@@ -302,7 +303,7 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_IAM_ROLE }}
+          role-to-assume: ${{ env.AWS_IAM_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Log in to Amazon ECR Public

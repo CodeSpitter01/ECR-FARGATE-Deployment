@@ -146,6 +146,7 @@ func newStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// #nosec G703 -- path comes from DATA_PATH at process startup, not request input.
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}

@@ -72,24 +72,34 @@ func verifyPassword(password, saltHex, expectedHashHex string) bool {
 	return subtle.ConstantTimeCompare(got, expected) == 1
 }
 
-func setSessionCookie(w http.ResponseWriter, token string) {
+func sessionCookieSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	forwardedProto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
+	return strings.EqualFold(forwardedProto, "https")
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	// #nosec G124 -- Secure follows the request transport so localhost HTTP remains functional.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
 		Path:     "/",
-		Secure:   true,
+		Secure:   sessionCookieSecure(r),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   30 * 24 * 3600,
 	})
 }
 
-func clearSessionCookie(w http.ResponseWriter) {
+func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	// #nosec G124 -- Secure follows the request transport so localhost HTTP remains functional.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
 		Path:     "/",
-		Secure:   true,
+		Secure:   sessionCookieSecure(r),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
@@ -151,7 +161,7 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to create account")
 		return
 	}
-	setSessionCookie(w, tok)
+	setSessionCookie(w, r, tok)
 	writeJSON(w, http.StatusCreated, map[string]any{"user": u.toPublicDTO()})
 }
 
@@ -179,7 +189,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to create session")
 		return
 	}
-	setSessionCookie(w, tok)
+	setSessionCookie(w, r, tok)
 	dto, _, _ := a.store.GetUserBySession(tok)
 	writeJSON(w, http.StatusOK, map[string]any{"user": dto})
 }
@@ -192,7 +202,7 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
 		a.store.DeleteSession(c.Value)
 	}
-	clearSessionCookie(w)
+	clearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

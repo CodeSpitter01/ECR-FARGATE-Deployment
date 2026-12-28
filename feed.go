@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	mrand "math/rand"
 	"net/http"
 	"sync"
 	"time"
@@ -22,7 +21,7 @@ var simUsernames = []string{
 }
 
 func randomSimUsername() string {
-	return simUsernames[mrand.Intn(len(simUsernames))]
+	return simUsernames[cryptoIntn(len(simUsernames))]
 }
 
 type FeedSnapshot struct {
@@ -64,18 +63,18 @@ func newFeedEngine() *FeedEngine {
 
 func generateSimulatedBet() BetRecord {
 	games := []string{"mines", "dice", "limbo", "plinko", "crash"}
-	game := games[mrand.Intn(len(games))]
+	game := games[cryptoIntn(len(games))]
 	betAmounts := []int64{50, 100, 200, 500, 1000, 1500, 2500, 5000, 10000, 25000, 50000, 120000}
 	// Weight toward smaller/realistic bets with occasional high rollers
-	idx := mrand.Intn(len(betAmounts))
-	if mrand.Float64() < 0.65 && idx > 6 {
-		idx = mrand.Intn(7)
+	idx := cryptoIntn(len(betAmounts))
+	if cryptoFloat01() < 0.65 && idx > 6 {
+		idx = cryptoIntn(7)
 	}
 	bet := betAmounts[idx]
 
 	var mult float64
 	var won bool
-	u := mrand.Float64()
+	u := cryptoFloat01()
 	switch game {
 	case "mines":
 		if u < 0.48 {
@@ -93,18 +92,18 @@ func generateSimulatedBet() BetRecord {
 			mult = round2(1.50 + mathExpSample(1.8, 85.0))
 		}
 	case "plinko":
-		roll := mrand.Float64()
+		roll := cryptoFloat01()
 		switch {
 		case roll < 0.46:
-			mult = []float64{0.2, 0.3, 0.5, 0.7}[mrand.Intn(4)]
+			mult = []float64{0.2, 0.3, 0.5, 0.7}[cryptoIntn(4)]
 		case roll < 0.62:
 			mult = 1.0
 		case roll < 0.90:
-			mult = []float64{1.3, 1.5, 2.0, 3.0, 4.0}[mrand.Intn(5)]
+			mult = []float64{1.3, 1.5, 2.0, 3.0, 4.0}[cryptoIntn(5)]
 		case roll < 0.985:
-			mult = []float64{5.6, 9.0, 10.0, 16.0, 26.0}[mrand.Intn(5)]
+			mult = []float64{5.6, 9.0, 10.0, 16.0, 26.0}[cryptoIntn(5)]
 		default:
-			mult = []float64{41.0, 110.0, 130.0}[mrand.Intn(3)]
+			mult = []float64{41.0, 110.0, 130.0}[cryptoIntn(3)]
 		}
 		won = mult >= 1.0
 	case "crash":
@@ -145,7 +144,7 @@ func generateSimulatedBet() BetRecord {
 }
 
 func mathExpSample(scale, capVal float64) float64 {
-	u := mrand.Float64()
+	u := cryptoFloat01()
 	if u < 0.001 {
 		u = 0.001
 	}
@@ -177,7 +176,7 @@ func (f *FeedEngine) Publish(rec BetRecord) {
 	f.pushLocked(rec)
 	// Slightly drift playing counts to feel alive
 	for k, v := range f.playingNow {
-		delta := mrand.Intn(7) - 3
+		delta := cryptoIntn(7) - 3
 		v += delta
 		if v < 400 {
 			v = 400
@@ -242,7 +241,7 @@ func (f *FeedEngine) Unsubscribe(ch chan []byte) {
 
 func (f *FeedEngine) Start(ctx context.Context) {
 	for {
-		delay := time.Duration(650+mrand.Intn(1100)) * time.Millisecond
+		delay := time.Duration(650+cryptoIntn(1100)) * time.Millisecond
 		select {
 		case <-ctx.Done():
 			return

@@ -31,7 +31,7 @@ go run .
 
 Open **http://localhost:8080** in your browser.
 
-Session cookies use the `Secure` attribute. Most browsers allow secure cookies on `localhost`; Safari requires HTTPS for them.
+Session cookies use the `Secure` attribute for HTTPS requests and when a TLS-terminating proxy sets `X-Forwarded-Proto: https`. The documented localhost HTTP flow remains compatible.
 
 To run on a custom port or store file:
 ```bash

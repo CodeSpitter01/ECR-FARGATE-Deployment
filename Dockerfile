@@ -22,10 +22,10 @@ ENV PORT=8080 \
 
 VOLUME ["/data"]
 EXPOSE 8080
-USER wager
+USER 10001
 
 # Use GET (-O /dev/null), not --spider (HEAD), because /api/auth/me only accepts GET
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/api/auth/me" || exit 1
+    CMD ["sh", "-c", "wget -q -O /dev/null \"http://127.0.0.1:${PORT}/api/auth/me\" || exit 1"]
 
 ENTRYPOINT ["/usr/local/bin/wager"]

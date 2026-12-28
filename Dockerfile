@@ -11,7 +11,12 @@ RUN if [ ! -f go.mod ]; then go mod init wager; fi && \
 
 # Stage 2: Minimal runtime image
 FROM alpine:3.25
-RUN adduser -D -H -u 10001 wager && \
+# Keep the Alpine 3.25 BusyBox packages on the fixed build reported by Trivy.
+RUN apk add --no-cache \
+      busybox=1.38.0-r13 \
+      busybox-binsh=1.38.0-r13 \
+      ssl_client=1.38.0-r13 && \
+    adduser -D -H -u 10001 wager && \
     mkdir -p /data && \
     chown wager:wager /data
 

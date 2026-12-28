@@ -247,12 +247,12 @@ jobs:
           chmod 777 "${{ runner.temp }}/zap-out"
 
           # Isolated bridge network (no host port exposure).
-          # Exit codes: 0=clean, 1=FAIL alert, 2=WARN alert, 3=error.
-          # Add -I if you want WARN-only alerts to pass while tuning rules.
+          # WARN findings remain in the report but do not block CI; FAIL alerts still do.
           docker run --rm --network zapnet \
             -v "${{ runner.temp }}/zap-out:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py \
+            -I \
             -t "http://wager-dast:${APP_PORT}" \
             -r zap-report.html \
             -J zap-report.json

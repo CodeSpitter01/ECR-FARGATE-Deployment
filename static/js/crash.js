@@ -88,7 +88,7 @@ const CrashGame = (() => {
       } else if (next.phase === "crashed") {
         spawnExplosion();
         WagerAudio.boom();
-        // Refresh user balance/history if player had an active bet that just resolved
+        // Refresh account balance/history if player had an active bet that just resolved
         if (myRoundID === next.round_id && myBetCents > 0) {
           WagerApp.refreshMe();
         }

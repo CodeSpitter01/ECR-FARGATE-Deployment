@@ -309,7 +309,7 @@ const PlinkoGame = (() => {
           pushRail(b.mult, idx, rows + 1);
           const cu = WagerApp.getUser();
           if (balls.length === 1) {
-            // Last active ball in flight — snap to authoritative server user snapshot
+            // Last active ball in flight — snap to authoritative server account snapshot
             WagerApp.setUser(b.userAfter);
           } else if (cu) {
             WagerApp.setUser({ ...cu, balance_cents: cu.balance_cents + b.payoutCents });

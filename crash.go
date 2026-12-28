@@ -395,7 +395,7 @@ func (a *App) handleCrashStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not encode crash snapshot")
 		return
 	}
-	if _, err := fmt.Fprintf(w, "data: %s\n\n", snapBytes); err != nil {
+	if err := writeSSEData(w, snapBytes); err != nil {
 		return
 	}
 	flusher.Flush()
@@ -411,7 +411,7 @@ func (a *App) handleCrashStream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {
+			if err := writeSSEData(w, msg); err != nil {
 				return
 			}
 			flusher.Flush()

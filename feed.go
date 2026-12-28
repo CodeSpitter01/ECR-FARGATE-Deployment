@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -271,7 +270,7 @@ func (a *App) handleFeedStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not encode feed snapshot")
 		return
 	}
-	if _, err := fmt.Fprintf(w, "data: %s\n\n", snapBytes); err != nil {
+	if err := writeSSEData(w, snapBytes); err != nil {
 		return
 	}
 	flusher.Flush()
@@ -287,7 +286,7 @@ func (a *App) handleFeedStream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {
+			if err := writeSSEData(w, msg); err != nil {
 				return
 			}
 			flusher.Flush()

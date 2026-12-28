@@ -82,6 +82,7 @@ func sessionCookieSecure(r *http.Request) bool {
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
 	// #nosec G124 -- Secure follows the request transport so localhost HTTP remains functional.
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure follows the request transport for localhost compatibility.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
@@ -95,6 +96,7 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	// #nosec G124 -- Secure follows the request transport so localhost HTTP remains functional.
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure follows the request transport for localhost compatibility.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",

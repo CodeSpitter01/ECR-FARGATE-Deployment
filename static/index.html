@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wager — Stake-Style Originals Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Playfair+Display:ital,wght@1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button class="brand-logo" id="logoBtn" title="Home Lobby">
+          <span class="brand-wordmark">Wager</span>
+          <span class="brand-dot"></span>
+        </button>
+        <button class="icon-btn mobile-close" id="sidebarCloseBtn" aria-label="Close sidebar">✕</button>
+      </div>
+
+      <div class="mode-pills">
+        <button class="mode-pill active" data-nav="lobby">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l3 6 6 .8-4.5 4.3 1.2 6.2L12 16.4 6.3 19.3l1.2-6.2L3 8.8 9 8z"/></svg>
+          <span>Casino</span>
+        </button>
+        <button class="mode-pill" data-nav="history">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <span>Stats</span>
+        </button>
+      </div>
+
+      <nav class="side-nav">
+        <div class="nav-label">Lobby</div>
+        <button class="nav-item active" data-nav="lobby">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Home</span>
+        </button>
+
+        <div class="nav-label">Wager Originals</div>
+        <button class="nav-item" data-game="mines">
+          <span class="nav-game-dot" style="--dot:#00e701"></span>
+          <span>Mines</span>
+          <span class="nav-count" data-live-count="mines">1.8k</span>
+        </button>
+        <button class="nav-item" data-game="dice">
+          <span class="nav-game-dot" style="--dot:#38bdf8"></span>
+          <span>Dice</span>
+          <span class="nav-count" data-live-count="dice">1.4k</span>
+        </button>
+        <button class="nav-item" data-game="limbo">
+          <span class="nav-game-dot" style="--dot:#f59e0b"></span>
+          <span>Limbo</span>
+          <span class="nav-count" data-live-count="limbo">963</span>
+        </button>
+        <button class="nav-item" data-game="plinko">
+          <span class="nav-game-dot" style="--dot:#ec4899"></span>
+          <span>Plinko</span>
+          <span class="nav-count" data-live-count="plinko">2.3k</span>
+        </button>
+        <button class="nav-item" data-game="crash">
+          <span class="nav-game-dot" style="--dot:#22c55e"></span>
+          <span>Crash</span>
+          <span class="nav-count" data-live-count="crash">3.1k</span>
+        </button>
+
+        <div class="nav-divider"></div>
+        <div class="nav-label">Account</div>
+        <button class="nav-item" id="sideWalletBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M16 12.5h2"/><path d="M2 10h20"/></svg>
+          <span>Wallet &amp; Recharge</span>
+          <span class="nav-ready-pill" id="sideReadyPill" hidden>3</span>
+        </button>
+        <button class="nav-item" id="sideHistoryBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16"/><path d="M7 15v-4"/><path d="M12 15V7"/><path d="M17 15v-6"/></svg>
+          <span>Bet History</span>
+        </button>
+        <button class="nav-item" id="sideFairBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Provably Fair</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sim-badge">
+          <span class="pulse-green"></span>
+          <div>
+            <strong>Virtual Play Money</strong>
+            <span>99% RTP • Provably Fair</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu" id="sidebarOpenBtn" aria-label="Menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <span class="brand-wordmark topbar-brand" id="topbarLogo">Wager</span>
+        </div>
+
+        <!-- Balance Pill (logged in) -->
+        <div class="wallet-bar" id="walletBar" hidden>
+          <div class="balance-display" id="headerBalanceBox" title="Current wallet balance">
+            <span class="currency-chip">$</span>
+            <span class="balance-val" id="headerBalance">0.00</span>
+          </div>
+          <button class="wallet-btn" id="headerWalletBtn">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Wallet</span>
+            <span class="ready-dot" id="walletReadyDot" hidden></span>
+          </button>
+        </div>
+
+        <!-- Right Controls -->
+        <div class="topbar-right">
+          <button class="icon-btn sound-toggle" id="soundToggleBtn" title="Toggle Sound FX" aria-label="Toggle Sound">
+            <svg id="soundOnIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+            <svg id="soundOffIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+
+          <div class="auth-btns" id="guestControls">
+            <button class="btn-ghost" id="openLoginBtn">Sign In</button>
+            <button class="btn-stake-blue" id="openRegisterBtn">Register</button>
+          </div>
+
+          <div class="user-controls" id="userControls" hidden>
+            <button class="user-pill" id="userStatsBtn" title="View your progress & history">
+              <span class="user-avatar" id="userAvatar">W</span>
+              <span class="user-meta">
+                <strong id="headerUsername">player</strong>
+                <small id="headerWL">0W • 0L</small>
+              </span>
+            </button>
+            <button class="icon-btn" id="logoutBtn" title="Log Out" aria-label="Log Out">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Scrollable Content -->
+      <main class="content">
+        <!-- HOME LOBBY -->
+        <section id="lobbyView" class="view active">
+          <!-- Hero Banner -->
+          <div class="hero-banner">
+            <div class="hero-bg-grid"></div>
+            <div class="hero-glow"></div>
+            <div class="hero-content">
+              <div class="hero-eyebrow">
+                <span class="pulse-green"></span>
+                <span>WAGER ORIGINALS • LIVE SIMULATOR</span>
+              </div>
+              <h1 class="hero-title">Play Sharp. <span class="accent-green">Win Big.</span></h1>
+              <p class="hero-sub" id="heroSub">
+                Experience Mines, Dice, Limbo, Plinko &amp; Crash with real physics, provably fair Go backend math, and free timed wallet recharges.
+              </p>
+              <div class="hero-actions" id="heroGuestCTA">
+                <button class="btn-stake-green btn-lg" id="heroRegisterBtn">Create Free ID ($100.00)</button>
+                <button class="btn-secondary btn-lg" id="heroLoginBtn">I already have an ID</button>
+              </div>
+              <div class="hero-stats" id="heroUserStats" hidden>
+                <div class="hstat">
+                  <span class="hstat-label">Wallet Balance</span>
+                  <strong class="hstat-val accent-green" id="heroBal">$100.00</strong>
+                </div>
+                <div class="hstat">
+                  <span class="hstat-label">Games Played</span>
+                  <strong class="hstat-val" id="heroPlayed">0</strong>
+                </div>
+                <div class="hstat">
+                  <span class="hstat-label">Wins</span>
+                  <strong class="hstat-val text-green" id="heroWins">0</strong>
+                </div>
+                <div class="hstat">
+                  <span class="hstat-label">Losses</span>
+                  <strong class="hstat-val text-red" id="heroLosses">0</strong>
+                </div>
+                <div class="hstat">
+                  <span class="hstat-label">Net Profit</span>
+                  <strong class="hstat-val" id="heroProfit">$0.00</strong>
+                </div>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <svg viewBox="0 0 280 190" class="hero-svg">
+                <defs>
+                  <linearGradient id="hg1" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#00e701" stop-opacity="0.9"/>
+                    <stop offset="100%" stop-color="#1475e1" stop-opacity="0.7"/>
+                  </linearGradient>
+                  <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                </defs>
+                <g opacity="0.22" stroke="#b1bad3" stroke-width="1">
+                  <line x1="20" y1="160" x2="265" y2="160"/>
+                  <line x1="20" y1="115" x2="265" y2="115" stroke-dasharray="4 6"/>
+                  <line x1="20" y1="70" x2="265" y2="70" stroke-dasharray="4 6"/>
+                </g>
+                <path d="M25 155 Q110 148 165 100 T250 28" fill="none" stroke="url(#hg1)" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+                <circle cx="250" cy="28" r="8" fill="#00e701" filter="url(#glow)"/>
+                <g transform="translate(55,62) rotate(-14)">
+                  <rect width="46" height="46" rx="11" fill="#1475e1" opacity="0.92"/>
+                  <circle cx="14" cy="14" r="3.8" fill="#fff"/>
+                  <circle cx="32" cy="32" r="3.8" fill="#fff"/>
+                  <circle cx="23" cy="23" r="3.8" fill="#fff"/>
+                </g>
+                <polygon points="152,44 170,64 152,88 134,64" fill="#38bdf8" filter="url(#glow)" opacity="0.92"/>
+                <polygon points="152,44 170,64 152,64" fill="#a5f3fc" opacity="0.8"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- 5 FRONT GAME CARDS -->
+          <div class="section-head">
+            <div class="section-title-group">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="#00e701"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14 2 9.27l7.1-1.01z"/></svg>
+              <h2>Wager Originals</h2>
+              <span class="section-tag">5 Games • Click to Select &amp; Play</span>
+            </div>
+            <div class="online-summary">
+              <span class="pulse-green"></span>
+              <span id="totalPlayingText">9,603 playing</span>
+            </div>
+          </div>
+
+          <div class="game-cards-grid" id="gameCardsGrid">
+            <!-- MINES -->
+            <button class="game-card" data-game="mines" style="--accent:#00e701; --bg1:#064e3b; --bg2:#0b1f29;">
+              <span class="card-selected-badge">SELECTED</span>
+              <span class="card-rtp">99% RTP</span>
+              <div class="card-art">
+                <svg viewBox="0 0 200 170" class="card-svg">
+                  <defs>
+                    <linearGradient id="gemG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4ade80"/><stop offset="100%" stop-color="#059669"/></linearGradient>
+                    <linearGradient id="bombG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fb7185"/><stop offset="100%" stop-color="#e11d48"/></linearGradient>
+                  </defs>
+                  <rect x="24" y="18" width="46" height="46" rx="10" fill="#1e3a46" stroke="#2f5260" stroke-width="2"/>
+                  <rect x="77" y="18" width="46" height="46" rx="10" fill="#0d2f2b" stroke="#00e701" stroke-width="2.5"/>
+                  <polygon points="100,26 113,41 100,56 87,41" fill="url(#gemG)"/>
+                  <polygon points="100,26 113,41 100,41" fill="#bbf7d0" opacity="0.65"/>
+                  <rect x="130" y="18" width="46" height="46" rx="10" fill="#1e3a46" stroke="#2f5260" stroke-width="2"/>
+
+                  <rect x="24" y="71" width="46" height="46" rx="10" fill="#0d2f2b" stroke="#00e701" stroke-width="2"/>
+                  <polygon points="47,79 60,94 47,109 34,94" fill="url(#gemG)"/>
+                  <rect x="77" y="71" width="46" height="46" rx="10" fill="#3a1622" stroke="#ed4163" stroke-width="2.5"/>
+                  <circle cx="100" cy="96" r="12" fill="url(#bombG)"/>
+                  <line x1="100" y1="80" x2="100" y2="85" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+                  <circle cx="103" cy="79" r="3" fill="#fde047"/>
+                  <rect x="130" y="71" width="46" height="46" rx="10" fill="#0d2f2b" stroke="#00e701" stroke-width="2"/>
+                  <polygon points="153,79 166,94 153,109 140,94" fill="url(#gemG)"/>
+
+                  <text x="100" y="148" text-anchor="middle" fill="#bbf7d0" font-family="Montserrat, sans-serif" font-weight="900" font-size="22" letter-spacing="2">MINES</text>
+                </svg>
+              </div>
+              <div class="card-footer">
+                <div class="card-title-row">
+                  <span class="card-title">Mines</span>
+                  <span class="card-sub">WAGER ORIGINALS</span>
+                </div>
+                <div class="card-live"><span class="dot-live"></span><span data-live-count="mines">1,842</span> playing</div>
+              </div>
+            </button>
+
+            <!-- DICE -->
+            <button class="game-card" data-game="dice" style="--accent:#38bdf8; --bg1:#0c4a6e; --bg2:#172554;">
+              <span class="card-selected-badge">SELECTED</span>
+              <span class="card-rtp">99% RTP</span>
+              <div class="card-art">
+                <svg viewBox="0 0 200 170" class="card-svg">
+                  <rect x="28" y="88" width="144" height="14" rx="7" fill="#ed4163"/>
+                  <rect x="92" y="88" width="80" height="14" rx="7" fill="#00e701"/>
+                  <circle cx="92" cy="95" r="10" fill="#1475e1" stroke="#fff" stroke-width="3"/>
+                  <g transform="translate(68, 22) rotate(-10)">
+                    <rect width="58" height="58" rx="14" fill="#f8fafc" stroke="#38bdf8" stroke-width="3"/>
+                    <circle cx="17" cy="17" r="5" fill="#0f212e"/>
+                    <circle cx="41" cy="17" r="5" fill="#0f212e"/>
+                    <circle cx="29" cy="29" r="5" fill="#1475e1"/>
+                    <circle cx="17" cy="41" r="5" fill="#0f212e"/>
+                    <circle cx="41" cy="41" r="5" fill="#0f212e"/>
+                  </g>
+                  <rect x="116" y="48" width="52" height="26" rx="8" fill="#00e701"/>
+                  <text x="142" y="66" text-anchor="middle" fill="#071824" font-family="Montserrat, sans-serif" font-weight="900" font-size="13">67.42</text>
+                  <text x="100" y="148" text-anchor="middle" fill="#bae6fd" font-family="Montserrat, sans-serif" font-weight="900" font-size="22" letter-spacing="2">DICE</text>
+                </svg>
+              </div>
+              <div class="card-footer">
+                <div class="card-title-row">
+                  <span class="card-title">Dice</span>
+                  <span class="card-sub">WAGER ORIGINALS</span>
+                </div>
+                <div class="card-live"><span class="dot-live"></span><span data-live-count="dice">1,419</span> playing</div>
+              </div>
+            </button>
+
+            <!-- LIMBO -->
+            <button class="game-card" data-game="limbo" style="--accent:#f59e0b; --bg1:#78350f; --bg2:#1e1b2e;">
+              <span class="card-selected-badge">SELECTED</span>
+              <span class="card-rtp">99% RTP</span>
+              <div class="card-art">
+                <svg viewBox="0 0 200 170" class="card-svg">
+                  <defs>
+                    <linearGradient id="limG" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fef08a"/></linearGradient>
+                  </defs>
+                  <line x1="36" y1="108" x2="164" y2="108" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 5" opacity="0.6"/>
+                  <polygon points="100,18 118,62 100,52 82,62" fill="url(#limG)"/>
+                  <rect x="93" y="52" width="14" height="18" rx="4" fill="#fb923c"/>
+                  <polygon points="94,70 100,90 106,70" fill="#fef08a" opacity="0.9"/>
+                  <rect x="44" y="84" width="112" height="36" rx="10" fill="rgba(7,24,36,0.75)" stroke="#f59e0b" stroke-width="2"/>
+                  <text x="100" y="109" text-anchor="middle" fill="#fde047" font-family="Montserrat, sans-serif" font-weight="900" font-size="22">12.40×</text>
+                  <text x="100" y="148" text-anchor="middle" fill="#fde68a" font-family="Montserrat, sans-serif" font-weight="900" font-size="22" letter-spacing="2">LIMBO</text>
+                </svg>
+              </div>
+              <div class="card-footer">
+                <div class="card-title-row">
+                  <span class="card-title">Limbo</span>
+                  <span class="card-sub">WAGER ORIGINALS</span>
+                </div>
+                <div class="card-live"><span class="dot-live"></span><span data-live-count="limbo">963</span> playing</div>
+              </div>
+            </button>
+
+            <!-- PLINKO -->
+            <button class="game-card" data-game="plinko" style="--accent:#ec4899; --bg1:#831843; --bg2:#1e1b4b;">
+              <span class="card-selected-badge">SELECTED</span>
+              <span class="card-rtp">99% RTP</span>
+              <div class="card-art">
+                <svg viewBox="0 0 200 170" class="card-svg">
+                  <!-- Pegs pyramid -->
+                  <g fill="#f8fafc" opacity="0.9">
+                    <circle cx="100" cy="24" r="3.5"/>
+                    <circle cx="86" cy="40" r="3.5"/><circle cx="114" cy="40" r="3.5"/>
+                    <circle cx="72" cy="56" r="3.5"/><circle cx="100" cy="56" r="3.5"/><circle cx="128" cy="56" r="3.5"/>
+                    <circle cx="58" cy="72" r="3.5"/><circle cx="86" cy="72" r="3.5"/><circle cx="114" cy="72" r="3.5"/><circle cx="142" cy="72" r="3.5"/>
+                    <circle cx="44" cy="88" r="3.5"/><circle cx="72" cy="88" r="3.5"/><circle cx="100" cy="88" r="3.5"/><circle cx="128" cy="88" r="3.5"/><circle cx="156" cy="88" r="3.5"/>
+                  </g>
+                  <!-- Falling ball + trail -->
+                  <path d="M100,12 Q108,32 95,48 T115,82" fill="none" stroke="#f472b6" stroke-width="3" stroke-dasharray="4 4" opacity="0.7"/>
+                  <circle cx="115" cy="78" r="8" fill="#f43f5e" stroke="#fff" stroke-width="2"/>
+                  <!-- Buckets -->
+                  <rect x="30" y="102" width="22" height="18" rx="4" fill="#e11d48"/>
+                  <rect x="55" y="102" width="22" height="18" rx="4" fill="#f97316"/>
+                  <rect x="80" y="102" width="22" height="18" rx="4" fill="#facc15"/>
+                  <rect x="105" y="102" width="22" height="18" rx="4" fill="#f97316"/>
+                  <rect x="130" y="102" width="22" height="18" rx="4" fill="#e11d48"/>
+                  <rect x="155" y="102" width="16" height="18" rx="4" fill="#be123c"/>
+                  <text x="100" y="148" text-anchor="middle" fill="#fbcfe8" font-family="Montserrat, sans-serif" font-weight="900" font-size="22" letter-spacing="2">PLINKO</text>
+                </svg>
+              </div>
+              <div class="card-footer">
+                <div class="card-title-row">
+                  <span class="card-title">Plinko</span>
+                  <span class="card-sub">WAGER ORIGINALS</span>
+                </div>
+                <div class="card-live"><span class="dot-live"></span><span data-live-count="plinko">2,274</span> playing</div>
+              </div>
+            </button>
+
+            <!-- CRASH -->
+            <button class="game-card" data-game="crash" style="--accent:#22c55e; --bg1:#14532d; --bg2:#0f172a;">
+              <span class="card-selected-badge">SELECTED</span>
+              <span class="card-rtp">99% RTP</span>
+              <div class="card-art">
+                <svg viewBox="0 0 200 170" class="card-svg">
+                  <defs>
+                    <linearGradient id="crFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22c55e" stop-opacity="0.5"/><stop offset="100%" stop-color="#22c55e" stop-opacity="0.02"/></linearGradient>
+                  </defs>
+                  <line x1="28" y1="114" x2="172" y2="114" stroke="#334155" stroke-width="2"/>
+                  <line x1="28" y1="24" x2="28" y2="114" stroke="#334155" stroke-width="2"/>
+                  <path d="M28 114 Q102 108 162 28 L162 114 Z" fill="url(#crFill)"/>
+                  <path d="M28 114 Q102 108 162 28" fill="none" stroke="#00e701" stroke-width="5" stroke-linecap="round"/>
+                  <circle cx="162" cy="28" r="8" fill="#00e701" stroke="#fff" stroke-width="2.5"/>
+                  <rect x="44" y="34" width="76" height="30" rx="8" fill="rgba(7,24,36,0.8)" stroke="#00e701" stroke-width="1.8"/>
+                  <text x="82" y="54" text-anchor="middle" fill="#00e701" font-family="Montserrat, sans-serif" font-weight="900" font-size="16">4.82×</text>
+                  <text x="100" y="148" text-anchor="middle" fill="#bbf7d0" font-family="Montserrat, sans-serif" font-weight="900" font-size="22" letter-spacing="2">CRASH</text>
+                </svg>
+              </div>
+              <div class="card-footer">
+                <div class="card-title-row">
+                  <span class="card-title">Crash</span>
+                  <span class="card-sub">WAGER ORIGINALS</span>
+                </div>
+                <div class="card-live"><span class="dot-live"></span><span data-live-count="crash">3,105</span> playing</div>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- ACTIVE GAME ARENA -->
+        <section id="gameView" class="view">
+          <!-- Compact Game Switcher Strip -->
+          <div class="game-switcher">
+            <button class="back-lobby-btn" id="backLobbyBtn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
+              <span>All Games</span>
+            </button>
+            <div class="switcher-pills" id="switcherPills">
+              <button class="sw-pill" data-game="mines">Mines</button>
+              <button class="sw-pill" data-game="dice">Dice</button>
+              <button class="sw-pill" data-game="limbo">Limbo</button>
+              <button class="sw-pill" data-game="plinko">Plinko</button>
+              <button class="sw-pill" data-game="crash">Crash</button>
+            </div>
+            <button class="btn-ghost-sm" id="arenaFairBtn">Provably Fair</button>
+          </div>
+
+          <!-- MINES -->
+          <div class="game-panel" id="panel-mines">
+            <div class="game-layout">
+              <div class="bet-sidebar">
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Bet Amount</span><span id="minesBalHint">$0.00</span></div>
+                  <div class="input-row">
+                    <span class="input-prefix">$</span>
+                    <input type="number" id="minesBetInput" step="0.1" min="0.1" value="1.00" />
+                    <button class="mini-btn" data-mult-target="minesBetInput" data-factor="0.5">½</button>
+                    <button class="mini-btn" data-mult-target="minesBetInput" data-factor="2">2×</button>
+                    <button class="mini-btn" data-max-target="minesBetInput">Max</button>
+                  </div>
+                  <div class="preset-chips" data-chip-target="minesBetInput">
+                    <button class="chip active" data-val="1">$1</button>
+                    <button class="chip" data-val="5">$5</button>
+                    <button class="chip" data-val="25">$25</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Mines</span><span id="minesGemsLeft">22 gems</span></div>
+                  <select id="minesCountSelect" class="stake-select"></select>
+                </div>
+
+                <button class="btn-stake-green btn-block" id="minesActionBtn">Bet</button>
+                <button class="btn-secondary btn-block" id="minesRandomBtn" disabled>Pick Random Tile</button>
+
+                <div class="live-stat-box" id="minesLiveBox">
+                  <div class="lsb-row"><span>Gems Found</span><strong id="minesFoundVal">0</strong></div>
+                  <div class="lsb-row"><span>Current Mult</span><strong id="minesMultVal" class="accent-green">1.00×</strong></div>
+                  <div class="lsb-row"><span>Next Tile</span><strong id="minesNextVal">1.13×</strong></div>
+                  <div class="lsb-row"><span>Cashout Value</span><strong id="minesPayoutVal">$0.00</strong></div>
+                </div>
+              </div>
+
+              <div class="game-stage mines-stage">
+                <div class="mines-grid" id="minesGrid"></div>
+                <div class="stage-overlay" id="minesOverlay" hidden>
+                  <div class="result-card" id="minesResultCard">
+                    <div class="rc-mult" id="minesResultMult">2.45×</div>
+                    <div class="rc-payout" id="minesResultPayout">$2.45</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DICE -->
+          <div class="game-panel" id="panel-dice">
+            <div class="game-layout">
+              <div class="bet-sidebar">
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Bet Amount</span><span id="diceBalHint">$0.00</span></div>
+                  <div class="input-row">
+                    <span class="input-prefix">$</span>
+                    <input type="number" id="diceBetInput" step="0.1" min="0.1" value="1.00" />
+                    <button class="mini-btn" data-mult-target="diceBetInput" data-factor="0.5">½</button>
+                    <button class="mini-btn" data-mult-target="diceBetInput" data-factor="2">2×</button>
+                    <button class="mini-btn" data-max-target="diceBetInput">Max</button>
+                  </div>
+                  <div class="preset-chips" data-chip-target="diceBetInput">
+                    <button class="chip active" data-val="1">$1</button>
+                    <button class="chip" data-val="10">$10</button>
+                    <button class="chip" data-val="50">$50</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Profit on Win</span><strong class="accent-green" id="diceProfitHint">$0.98</strong></div>
+                  <div class="readonly-pill" id="dicePayoutReadout">$1.98</div>
+                </div>
+
+                <button class="btn-stake-green btn-block" id="diceBetBtn">Roll Dice</button>
+              </div>
+
+              <div class="game-stage dice-stage">
+                <div class="recent-pills" id="diceRecentPills"></div>
+
+                <div class="dice-arena">
+                  <div class="dice-slider-shell">
+                    <div class="dice-scale">
+                      <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+                    </div>
+                    <div class="dice-track-wrap">
+                      <div class="dice-track" id="diceTrack">
+                        <div class="dice-fill-left" id="diceFillLeft"></div>
+                        <div class="dice-fill-right" id="diceFillRight"></div>
+                        <div class="dice-result-pin" id="diceResultPin" hidden>
+                          <div class="dice-hex" id="diceResultHex">50.00</div>
+                        </div>
+                      </div>
+                      <input type="range" id="diceRange" min="2" max="98" step="1" value="50" />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="dice-controls-row">
+                  <div class="dc-box">
+                    <label>Multiplier</label>
+                    <div class="dc-input-wrap">
+                      <input type="number" id="diceMultInput" step="0.01" min="1.01" max="49.5" value="1.98" />
+                      <span>×</span>
+                    </div>
+                  </div>
+                  <button class="dc-box dc-toggle" id="diceCondBtn">
+                    <label id="diceCondLabel">Roll Over</label>
+                    <div class="dc-input-wrap">
+                      <strong id="diceTargetVal">50.00</strong>
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    </div>
+                  </button>
+                  <div class="dc-box">
+                    <label>Win Chance</label>
+                    <div class="dc-input-wrap">
+                      <input type="number" id="diceChanceInput" step="0.01" min="2" max="98" value="50.00" />
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- LIMBO -->
+          <div class="game-panel" id="panel-limbo">
+            <div class="game-layout">
+              <div class="bet-sidebar">
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Bet Amount</span><span id="limboBalHint">$0.00</span></div>
+                  <div class="input-row">
+                    <span class="input-prefix">$</span>
+                    <input type="number" id="limboBetInput" step="0.1" min="0.1" value="0.50" />
+                    <button class="mini-btn" data-mult-target="limboBetInput" data-factor="0.5">½</button>
+                    <button class="mini-btn" data-mult-target="limboBetInput" data-factor="2">2×</button>
+                    <button class="mini-btn" data-max-target="limboBetInput">Max</button>
+                  </div>
+                  <div class="preset-chips" data-chip-target="limboBetInput">
+                    <button class="chip active" data-val="0.5">$0.50</button>
+                    <button class="chip" data-val="5">$5</button>
+                    <button class="chip" data-val="25">$25</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Target Multiplier</span><span>Min 1.01×</span></div>
+                  <div class="input-row">
+                    <input type="number" id="limboTargetInput" step="0.01" min="1.01" max="1000000" value="2.00" />
+                    <span class="input-suffix">×</span>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Profit on Win</span><strong class="accent-green" id="limboProfitHint">$0.50</strong></div>
+                  <div class="readonly-pill" id="limboChanceReadout">49.50% Win Chance</div>
+                </div>
+
+                <button class="btn-stake-green btn-block" id="limboBetBtn">Launch</button>
+              </div>
+
+              <div class="game-stage limbo-stage" id="limboStage">
+                <canvas id="limboCanvas" class="bg-canvas"></canvas>
+                <div class="recent-pills limbo-pills" id="limboRecentPills"></div>
+                <div class="limbo-center">
+                  <div class="limbo-readout" id="limboReadout">1.00×</div>
+                  <div class="limbo-sub" id="limboSub">Set target multiplier &amp; launch</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PLINKO -->
+          <div class="game-panel" id="panel-plinko">
+            <div class="game-layout">
+              <div class="bet-sidebar">
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Bet Amount</span><span id="plinkoBalHint">$0.00</span></div>
+                  <div class="input-row">
+                    <span class="input-prefix">$</span>
+                    <input type="number" id="plinkoBetInput" step="0.1" min="0.1" value="1.00" />
+                    <button class="mini-btn" data-mult-target="plinkoBetInput" data-factor="0.5">½</button>
+                    <button class="mini-btn" data-mult-target="plinkoBetInput" data-factor="2">2×</button>
+                    <button class="mini-btn" data-max-target="plinkoBetInput">Max</button>
+                  </div>
+                  <div class="preset-chips" data-chip-target="plinkoBetInput">
+                    <button class="chip active" data-val="1">$1</button>
+                    <button class="chip" data-val="5">$5</button>
+                    <button class="chip" data-val="10">$10</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Risk</span></div>
+                  <div class="seg-btns" id="plinkoRiskBtns">
+                    <button class="seg-btn" data-risk="low">Low</button>
+                    <button class="seg-btn active" data-risk="medium">Medium</button>
+                    <button class="seg-btn" data-risk="high">High</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Rows</span><strong id="plinkoRowsVal">16</strong></div>
+                  <input type="range" id="plinkoRowsRange" min="8" max="16" step="1" value="16" class="stake-range" />
+                </div>
+
+                <button class="btn-stake-green btn-block" id="plinkoDropBtn">Drop Ball</button>
+
+                <div class="ctrl-group auto-box">
+                  <div class="ctrl-label"><span>Auto Drop</span><span>Spacebar works too!</span></div>
+                  <div class="auto-row">
+                    <input type="number" id="plinkoAutoCount" min="1" max="100" value="10" />
+                    <button class="btn-secondary" id="plinkoAutoBtn">Start Auto</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="game-stage plinko-stage">
+                <div class="plinko-rail" id="plinkoHistoryRail"></div>
+                <canvas id="plinkoCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- CRASH -->
+          <div class="game-panel" id="panel-crash">
+            <div class="game-layout">
+              <div class="bet-sidebar">
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Bet Amount</span><span id="crashBalHint">$0.00</span></div>
+                  <div class="input-row">
+                    <span class="input-prefix">$</span>
+                    <input type="number" id="crashBetInput" step="0.1" min="0.1" value="2.00" />
+                    <button class="mini-btn" data-mult-target="crashBetInput" data-factor="0.5">½</button>
+                    <button class="mini-btn" data-mult-target="crashBetInput" data-factor="2">2×</button>
+                    <button class="mini-btn" data-max-target="crashBetInput">Max</button>
+                  </div>
+                  <div class="preset-chips" data-chip-target="crashBetInput">
+                    <button class="chip active" data-val="2">$2</button>
+                    <button class="chip" data-val="10">$10</button>
+                    <button class="chip" data-val="50">$50</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <div class="ctrl-label"><span>Auto Cashout</span><span>Optional (0 = Off)</span></div>
+                  <div class="input-row">
+                    <input type="number" id="crashAutoInput" step="0.1" min="0" max="10000" value="2.00" />
+                    <span class="input-suffix">×</span>
+                  </div>
+                </div>
+
+                <button class="btn-stake-green btn-block" id="crashActionBtn">Bet (Next Round)</button>
+
+                <div class="crash-players-box">
+                  <div class="cp-head"><span>Round Players</span><strong id="crashPlayersCount">0</strong></div>
+                  <div class="cp-list" id="crashPlayersList"></div>
+                </div>
+              </div>
+
+              <div class="game-stage crash-stage">
+                <div class="recent-pills crash-pills" id="crashHistoryPills"></div>
+                <div class="crash-canvas-wrap">
+                  <canvas id="crashCanvas"></canvas>
+                  <div class="crash-hud">
+                    <div class="crash-mult" id="crashMultText">1.00×</div>
+                    <div class="crash-status" id="crashStatusText">Waiting for round...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LIVE BET FEED (Always below Lobby & Active Games, like Stake) -->
+        <section class="feed-section">
+          <div class="feed-header">
+            <div class="feed-tabs">
+              <button class="feed-tab active" data-feed="all">All Bets</button>
+              <button class="feed-tab" data-feed="high">High Rollers</button>
+              <button class="feed-tab" data-feed="mine">My Bets</button>
+            </div>
+            <div class="feed-live-tag">
+              <span class="pulse-green"></span>
+              <span>LIVE • Simulated &amp; player feed</span>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="stake-table">
+              <thead>
+                <tr>
+                  <th>Game</th>
+                  <th>User</th>
+                  <th class="num">Bet Amount</th>
+                  <th class="num">Multiplier</th>
+                  <th class="num">Payout</th>
+                </tr>
+              </thead>
+              <tbody id="feedTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- AUTH MODAL -->
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="modal-card">
+      <button class="modal-close" data-close="authModal">✕</button>
+      <div class="modal-brand">
+        <span class="brand-wordmark">Wager</span>
+        <span class="modal-tag" id="authModalSubtitle">Create your ID to save progress &amp; wallet</span>
+      </div>
+      <div class="modal-tabs">
+        <button class="m-tab active" id="tabLoginBtn">Sign In</button>
+        <button class="m-tab" id="tabRegisterBtn">Create ID</button>
+      </div>
+      <form id="authForm" autocomplete="off">
+        <div class="form-field">
+          <label for="authUsername">Username / ID</label>
+          <input type="text" id="authUsername" placeholder="e.g. AcePlayer99" required minlength="3" maxlength="20" />
+        </div>
+        <div class="form-field">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" placeholder="Minimum 4 characters" required minlength="4" maxlength="72" />
+        </div>
+        <div class="form-err" id="authError" hidden></div>
+        <button type="submit" class="btn-stake-green btn-block btn-lg" id="authSubmitBtn">Sign In</button>
+        <p class="auth-note" id="authNote">New IDs start with <strong>$100.00</strong> virtual balance + 3 timed free recharges.</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- WALLET & TIMED RECHARGE MODAL -->
+  <div class="modal-backdrop" id="walletModal" hidden>
+    <div class="modal-card modal-lg">
+      <button class="modal-close" data-close="walletModal">✕</button>
+      <h3 class="modal-title">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#00e701" stroke-width="2.2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M16 12.5h2"/><path d="M2 10h20"/></svg>
+        <span>Wallet &amp; Free Recharge</span>
+      </h3>
+      <div class="wallet-summary">
+        <div>
+          <span class="ws-label">Available Play Balance</span>
+          <strong class="ws-bal" id="modalWalletBalance">$0.00</strong>
+        </div>
+        <div class="ws-stats">
+          <span id="modalPlayedStat">0 played</span>
+          <span class="text-green" id="modalWinsStat">0W</span>
+          <span class="text-red" id="modalLossesStat">0L</span>
+        </div>
+      </div>
+      <p class="wallet-desc">Each recharge option has its own independent <strong>10:00 cooldown timer</strong> saved on the server.</p>
+      <div class="recharge-grid" id="rechargeGrid">
+        <div class="recharge-card" data-tier="10">
+          <div class="rc-badge">Quick Top-Up</div>
+          <div class="rc-amt">+$10<span>.00</span></div>
+          <div class="rc-progress"><div class="rc-progress-bar" id="prog-10"></div></div>
+          <div class="rc-timer" id="timer-10">Ready now</div>
+          <button class="btn-stake-green btn-block" id="btn-recharge-10" data-recharge="10">Add $10</button>
+        </div>
+        <div class="recharge-card" data-tier="50">
+          <div class="rc-badge popular">Popular</div>
+          <div class="rc-amt">+$50<span>.00</span></div>
+          <div class="rc-progress"><div class="rc-progress-bar" id="prog-50"></div></div>
+          <div class="rc-timer" id="timer-50">Ready now</div>
+          <button class="btn-stake-green btn-block" id="btn-recharge-50" data-recharge="50">Add $50</button>
+        </div>
+        <div class="recharge-card" data-tier="100">
+          <div class="rc-badge vip">High Roller</div>
+          <div class="rc-amt">+$100<span>.00</span></div>
+          <div class="rc-progress"><div class="rc-progress-bar" id="prog-100"></div></div>
+          <div class="rc-timer" id="timer-100">Ready now</div>
+          <button class="btn-stake-green btn-block" id="btn-recharge-100" data-recharge="100">Add $100</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY & PROGRESS MODAL -->
+  <div class="modal-backdrop" id="historyModal" hidden>
+    <div class="modal-card modal-xl">
+      <button class="modal-close" data-close="historyModal">✕</button>
+      <div class="hist-head">
+        <h3 class="modal-title">Your Progress &amp; History</h3>
+        <select id="historyFilterSelect" class="stake-select compact">
+          <option value="all">All Games</option>
+          <option value="mines">Mines</option>
+          <option value="dice">Dice</option>
+          <option value="limbo">Limbo</option>
+          <option value="plinko">Plinko</option>
+          <option value="crash">Crash</option>
+        </select>
+      </div>
+      <div class="hist-kpi-grid">
+        <div class="kpi"><label>Games Played</label><strong id="hkPlayed">0</strong></div>
+        <div class="kpi"><label>Wins</label><strong class="text-green" id="hkWins">0</strong></div>
+        <div class="kpi"><label>Losses</label><strong class="text-red" id="hkLosses">0</strong></div>
+        <div class="kpi"><label>Win Rate</label><strong id="hkWinRate">0%</strong></div>
+        <div class="kpi"><label>Total Wagered</label><strong id="hkWagered">$0.00</strong></div>
+        <div class="kpi"><label>Net Profit</label><strong id="hkProfit">$0.00</strong></div>
+      </div>
+      <div class="per-game-strip" id="perGameStrip"></div>
+      <div class="table-wrap modal-table-wrap">
+        <table class="stake-table">
+          <thead>
+            <tr>
+              <th>Game</th>
+              <th>Detail</th>
+              <th class="num">Bet</th>
+              <th class="num">Mult</th>
+              <th class="num">Payout</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="historyModalBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROVABLY FAIR MODAL -->
+  <div class="modal-backdrop" id="fairModal" hidden>
+    <div class="modal-card">
+      <button class="modal-close" data-close="fairModal">✕</button>
+      <h3 class="modal-title">Provably Fair Seeds</h3>
+      <p class="wallet-desc">Every outcome uses HMAC-SHA256(<code>server_seed</code>, <code>client_seed:nonce:cursor</code>) on the Go backend.</p>
+      <div class="form-field">
+        <label>Active Server Seed Hash (SHA-256)</label>
+        <input type="text" id="fairServerHash" readonly />
+      </div>
+      <div class="form-field">
+        <label>Active Nonce</label>
+        <input type="text" id="fairNonce" readonly />
+      </div>
+      <div class="form-field">
+        <label>Previous Server Seed (Revealed)</label>
+        <input type="text" id="fairPrevSeed" readonly placeholder="Rotate seeds to reveal" />
+      </div>
+      <div class="form-field">
+        <label>Client Seed (Editable)</label>
+        <input type="text" id="fairClientSeed" maxlength="64" />
+      </div>
+      <button class="btn-stake-blue btn-block" id="rotateSeedsBtn">Rotate Seeds &amp; Reveal Previous</button>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/js/audio.js"></script>
+  <script src="/js/mines.js"></script>
+  <script src="/js/dice.js"></script>
+  <script src="/js/limbo.js"></script>
+  <script src="/js/plinko.js"></script>
+  <script src="/js/crash.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

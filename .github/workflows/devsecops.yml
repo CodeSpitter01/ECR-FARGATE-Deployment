@@ -1,0 +1,474 @@
+name: Go DevSecOps CI/CD (ECR + Terraform Fargate)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-2
+  ECR_REPOSITORY: taskflow-go
+  TF_WORKING_DIR: terraform
+  APP_PORT: "8080"
+
+jobs:
+  # ==================================================================
+  # STAGE 1: CODE (Secrets -> Deps -> Lint/Race -> SAST -> IaC Scan)
+  # ==================================================================
+  code:
+    name: 1. Code (Secrets, Deps, Lint, SAST, IaC)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full repository history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: "1.1 Creds check (Gitleaks)"
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: "1.2 Dependency & stdlib vulnerability scan (govulncheck)"
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+      - name: "1.3a Vet & syntax check (go vet)"
+        run: go vet ./...
+
+      - name: "1.3b Lint & security check (golangci-lint + gosec)"
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+
+      - name: "1.3c Unit tests with race detector"
+        run: go test -race -v ./...
+
+      - name: "1.4 SAST scan (Semgrep)"
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -w /src \
+            semgrep/semgrep \
+            semgrep scan --config p/default --error --metrics=off \
+              --exclude-rule "yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag" \
+              main.go main_test.go static Dockerfile .github
+
+      - name: Check if Terraform directory exists
+        id: tf_check
+        run: |
+          if [ -d "$TF_WORKING_DIR" ] && compgen -G "$TF_WORKING_DIR/*.tf" > /dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No *.tf files in $TF_WORKING_DIR/ - skipping IaC checks."
+          fi
+
+      - name: Set up Terraform (for validation)
+        if: steps.tf_check.outputs.present == 'true'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: "1.5a Terraform format & validate"
+        if: steps.tf_check.outputs.present == 'true'
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+      - name: "1.5b Terraform IaC security scan (Trivy)"
+        if: steps.tf_check.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: ${{ env.TF_WORKING_DIR }}
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+
+  # ==================================================================
+  # STAGE 2: BUILD (Hadolint -> Docker Build -> Trivy -> SBOM)
+  # ==================================================================
+  build:
+    name: 2. Build (Hadolint, Docker, Trivy)
+    runs-on: ubuntu-latest
+    needs: [code]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: "2.1 Dockerfile lint (Hadolint)"
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: "2.2 Build Docker image (local only, not pushed yet)"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: taskflow-go:ci-test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: "2.3 Trivy image scan (fail on CRITICAL/HIGH)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: taskflow-go:ci-test
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: taskflow-go:ci-test
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: taskflow-go-sbom
+          path: sbom-cyclonedx.json
+          retention-days: 7
+
+      - name: Export verified Docker image artifact
+        run: docker save -o "$RUNNER_TEMP/taskflow-go.tar" taskflow-go:ci-test
+
+      - name: Upload verified Docker image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: taskflow-go.tar
+          path: ${{ runner.temp }}/taskflow-go.tar
+          archive: false
+          retention-days: 1
+
+  # ==================================================================
+  # STAGE 3: TEST (Runtime Check -> ZAP DAST -> Ephemeral docker:sonar)
+  # ==================================================================
+  test:
+    name: 3. Test (Runtime, ZAP DAST, docker:sonar)
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - name: Checkout code with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download verified Docker image artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: taskflow-go.tar
+          path: ${{ runner.temp }}
+
+      - name: "3.1 Start temp container & verify runtime security"
+        run: |
+          docker load --input "$RUNNER_TEMP/taskflow-go.tar"
+          rm -f "$RUNNER_TEMP/taskflow-go.tar"
+          docker rm -f taskflow-test || true
+          docker run -d --name taskflow-test -p 127.0.0.1:8081:8080 taskflow-go:ci-test
+
+          for i in $(seq 1 10); do
+            if curl --fail --silent http://127.0.0.1:8081/health | grep -q '"status":"ok"'; then
+              echo "Temp test container healthy on attempt $i"
+              break
+            fi
+            if [ "$i" -eq 10 ]; then
+              docker logs taskflow-test
+              exit 1
+            fi
+            sleep 1
+          done
+
+          CONTAINER_USER=$(docker inspect --format '{{.Config.User}}' taskflow-test)
+          echo "Container User: $CONTAINER_USER"
+          test -n "$CONTAINER_USER" && test "$CONTAINER_USER" != "0" && test "$CONTAINER_USER" != "root" && test "$CONTAINER_USER" != "0:0"
+
+          HEADERS=$(curl -sS -D - -o /dev/null http://127.0.0.1:8081/)
+          echo "$HEADERS" | grep -iq "X-Frame-Options: DENY"
+          echo "$HEADERS" | grep -iq "X-Content-Type-Options: nosniff"
+          echo "$HEADERS" | grep -iq "Content-Security-Policy:.*script-src 'none'"
+
+      - name: "3.2 Run OWASP ZAP DAST baseline scan (against temp container)"
+        run: |
+          ZAP_DIR="$RUNNER_TEMP/zap-out"
+          rm -rf "$ZAP_DIR" && mkdir -p "$ZAP_DIR" && chmod a+rwX "$ZAP_DIR"
+
+          set +e
+          docker run --rm --network host \
+            -e _JAVA_OPTIONS="-Xmx512m" \
+            -v "$ZAP_DIR:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+              -t http://127.0.0.1:8081 \
+              -m 1 \
+              -r zap-report.html \
+              -w zap-report.md \
+              -J zap-report.json
+          ZAP_RC=$?
+          set -e
+
+          echo "OWASP ZAP exit code: $ZAP_RC"
+          if [ "$ZAP_RC" -ne 0 ] && [ "$ZAP_RC" -ne 2 ]; then
+            echo "OWASP ZAP reported FAIL-level findings or a scan error."
+            exit "$ZAP_RC"
+          fi
+
+      - name: Upload OWASP ZAP reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: owasp-zap-report
+          path: ${{ runner.temp }}/zap-out/
+          retention-days: 7
+
+      - name: Clean up temporary test container
+        if: always()
+        run: docker rm -f taskflow-test || true
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: "3.3 Generate Go coverage.out"
+        run: go test -coverprofile=coverage.out ./...
+
+      - name: "3.4 Start ephemeral SonarQube container (no external creds needed)"
+        run: |
+          sudo sysctl -w vm.max_map_count=524288
+          docker run -d --name sonarqube \
+            -p 127.0.0.1:9000:9000 \
+            -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true \
+            sonarqube:26.12.0.136340-community
+
+          for i in $(seq 1 60); do
+            STATUS=$(curl -s http://127.0.0.1:9000/api/system/status | jq -r '.status // empty' || true)
+            if [ "$STATUS" = "UP" ]; then
+              echo "SonarQube UP on attempt $i"
+              break
+            fi
+            if [ "$i" -eq 60 ]; then
+              docker logs --tail 80 sonarqube
+              exit 1
+            fi
+            sleep 5
+          done
+
+          NEW_PASS="CiPass-$(openssl rand -hex 12)!A1"
+          echo "::add-mask::$NEW_PASS"
+          curl -fsS -u "admin:admin" -X POST \
+            --data-urlencode "login=admin" \
+            --data-urlencode "previousPassword=admin" \
+            --data-urlencode "password=$NEW_PASS" \
+            http://127.0.0.1:9000/api/users/change_password
+
+          SONAR_TOKEN=$(curl -fsS -u "admin:$NEW_PASS" -X POST \
+            "http://127.0.0.1:9000/api/user_tokens/generate?name=gh-ci-$GITHUB_RUN_ID" \
+            | jq -r '.token')
+          echo "::add-mask::$SONAR_TOKEN"
+          echo "SONAR_TOKEN=$SONAR_TOKEN" >> "$GITHUB_ENV"
+
+          PROJECT_KEY="taskflow-go"
+          if [ -f sonar-project.properties ]; then
+            PARSED=$(grep '^sonar.projectKey=' sonar-project.properties | cut -d= -f2- | tr -d '[:space:]' || true)
+            [ -n "$PARSED" ] && PROJECT_KEY="$PARSED"
+          fi
+          echo "SONAR_PROJECT_KEY=$PROJECT_KEY" >> "$GITHUB_ENV"
+
+      - name: "3.5 SonarQube scan (docker:sonar-scanner-cli) & Quality Gate"
+        run: |
+          EXTRA_ARGS=()
+          if [ ! -f sonar-project.properties ]; then
+            EXTRA_ARGS+=(
+              "-Dsonar.projectKey=$SONAR_PROJECT_KEY"
+              "-Dsonar.sources=."
+              "-Dsonar.go.coverage.reportPaths=coverage.out"
+            )
+          fi
+
+          docker run --rm --network=host \
+            --user="$(id -u):$(id -g)" \
+            -e SONAR_HOST_URL="http://127.0.0.1:9000" \
+            -e SONAR_TOKEN="$SONAR_TOKEN" \
+            -e SONAR_USER_HOME=/tmp/.sonar \
+            -v "$GITHUB_WORKSPACE:/usr/src" \
+            sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0 \
+            -Dsonar.qualitygate.wait=true \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Export SonarQube report before container teardown
+        if: always()
+        run: |
+          if [ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_PROJECT_KEY" ]; then
+            mkdir -p "$RUNNER_TEMP/sonar-out"
+            curl -fsS -u "$SONAR_TOKEN:" \
+              "http://127.0.0.1:9000/api/qualitygates/project_status?projectKey=$SONAR_PROJECT_KEY" \
+              -o "$RUNNER_TEMP/sonar-out/quality-gate.json" || true
+            curl -fsS -u "$SONAR_TOKEN:" \
+              "http://127.0.0.1:9000/api/issues/search?componentKeys=$SONAR_PROJECT_KEY&resolved=false" \
+              -o "$RUNNER_TEMP/sonar-out/issues.json" || true
+          fi
+
+      - name: Upload SonarQube report artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonarqube-report
+          path: ${{ runner.temp }}/sonar-out/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Stop ephemeral SonarQube container
+        if: always()
+        run: docker rm -f sonarqube || true
+
+  # ==================================================================
+  # STAGE 4: PUSH TO AMAZON ECR (No deployment happens here)
+  # ==================================================================
+  push-ecr:
+    name: 4. Push Verified Image to ECR
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      image_uri: ${{ steps.push.outputs.image_uri }}
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 900
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Download verified Docker image artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: taskflow-go.tar
+          path: ${{ runner.temp }}
+
+      - name: "4.1 Tag & push verified image to ECR (immutable SHA tag)"
+        id: push
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_URI="$REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+          docker load --input "$RUNNER_TEMP/taskflow-go.tar"
+          rm -f "$RUNNER_TEMP/taskflow-go.tar"
+          docker tag taskflow-go:ci-test "$IMAGE_URI"
+          docker push "$IMAGE_URI"
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+          echo "Pushed verified image: $IMAGE_URI"
+
+  # ==================================================================
+  # STAGE 5: TERRAFORM -> ECS FARGATE (Auto-runs after ECR push)
+  # ==================================================================
+  deploy-fargate:
+    name: 5. Deploy to ECS Fargate (Terraform)
+    runs-on: ubuntu-latest
+    needs: [push-ecr]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 900
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: "5.1 Terraform init, plan & apply (passes new ECR image)"
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          TF_VAR_image_uri: ${{ needs.push-ecr.outputs.image_uri }}
+        run: |
+          terraform init
+          terraform plan -input=false -out=tfplan
+          terraform apply -input=false -auto-approve tfplan
+
+      - name: "5.2 Wait for Fargate & print live test URL"
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          IMAGE_URI: ${{ needs.push-ecr.outputs.image_uri }}
+        run: |
+          # Option A: If your Terraform outputs "app_url" (e.g. ALB DNS)
+          APP_URL=$(terraform output -raw app_url 2>/dev/null || true)
+
+          # Option B: Direct Fargate public IP (reads outputs ecs_cluster_name & ecs_service_name)
+          if [ -z "$APP_URL" ]; then
+            CLUSTER=$(terraform output -raw ecs_cluster_name 2>/dev/null || true)
+            SERVICE=$(terraform output -raw ecs_service_name 2>/dev/null || true)
+            if [ -n "$CLUSTER" ] && [ -n "$SERVICE" ]; then
+              aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+              TASK_ARN=$(aws ecs list-tasks --cluster "$CLUSTER" --service-name "$SERVICE" \
+                --desired-status RUNNING --query 'taskArns[0]' --output text)
+              ENI_ID=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
+                --query 'tasks[0].attachments[0].details[?name==`networkInterfaceId`].value' --output text)
+              PUBLIC_IP=$(aws ec2 describe-network-interfaces --network-interface-ids "$ENI_ID" \
+                --query 'NetworkInterfaces[0].Association.PublicIp' --output text)
+              if [ -n "$PUBLIC_IP" ] && [ "$PUBLIC_IP" != "None" ]; then
+                APP_URL="http://${PUBLIC_IP}:${APP_PORT}"
+              fi
+            fi
+          fi
+
+          if [ -n "$APP_URL" ]; then
+            echo "============================================================"
+            echo "  Fargate task is live! Test it on port ${APP_PORT}:"
+            echo "  Live App URL : ${APP_URL}"
+            echo "  Health Check : ${APP_URL}/health"
+            echo "  ECR Image    : ${IMAGE_URI}"
+            echo "============================================================"
+            {
+              echo "## Live Fargate Deployment"
+              echo ""
+              echo "The app is live and you can test it on **port \`${APP_PORT}\`**."
+              echo ""
+              echo "| Field | Value |"
+              echo "| :--- | :--- |"
+              echo "| **App URL** | ${APP_URL} |"
+              echo "| **Health Check** | ${APP_URL}/health |"
+              echo "| **ECR Image** | \`${IMAGE_URI}\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Terraform applied, image pushed: ${IMAGE_URI}."
+            echo "Expose Terraform outputs (app_url OR ecs_cluster_name + ecs_service_name) to print the live URL."
+          fi

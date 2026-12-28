@@ -1,0 +1,9 @@
+data/
+*.zip
+*.tmp
+.git/
+.gitignore
+README.md
+wager-server
+Dockerfile
+docker-compose.yml

@@ -5,3 +5,4 @@ terraform/*.tfstate
 terraform/*.tfstate.*
 terraform/tfplan
 terraform/*.tfvars
+data/store.json

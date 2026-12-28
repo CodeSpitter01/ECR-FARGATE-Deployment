@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	mrand "math/rand"
+	"math/big"
 	"net/http"
 	"sync"
 	"time"
@@ -75,10 +75,18 @@ type CrashEngine struct {
 func cryptoFloat01() float64 {
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return mrand.Float64()
+		panic(fmt.Sprintf("crypto/rand failed: %v", err))
 	}
 	v := binary.BigEndian.Uint64(b[:]) >> 11
 	return float64(v) / float64(uint64(1)<<53)
+}
+
+func cryptoIntn(n int) int {
+	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		panic(fmt.Sprintf("crypto/rand failed: %v", err))
+	}
+	return int(v.Int64())
 }
 
 func generateCrashPoint() float64 {
@@ -137,7 +145,7 @@ func (c *CrashEngine) startBettingLocked() {
 }
 
 func (c *CrashEngine) spawnBotSchedule() []*CrashPlayerBet {
-	count := 5 + mrand.Intn(7) // 5–11 simulated players per round
+	count := 5 + cryptoIntn(7) // 5–11 simulated players per round
 	nowMs := time.Now().UnixMilli()
 	out := make([]*CrashPlayerBet, 0, count)
 	used := make(map[string]bool)
@@ -148,19 +156,19 @@ func (c *CrashEngine) spawnBotSchedule() []*CrashPlayerBet {
 		}
 		used[name] = true
 		betChoices := []int64{100, 200, 500, 1000, 1500, 2500, 5000, 10000, 25000, 50000}
-		bet := betChoices[mrand.Intn(len(betChoices))]
+		bet := betChoices[cryptoIntn(len(betChoices))]
 		// Realistic target distribution
-		u := mrand.Float64()
+		u := cryptoFloat01()
 		var target float64
 		switch {
 		case u < 0.45:
-			target = round2(1.15 + mrand.Float64()*1.15)
+			target = round2(1.15 + cryptoFloat01()*1.15)
 		case u < 0.80:
-			target = round2(2.30 + mrand.Float64()*3.0)
+			target = round2(2.30 + cryptoFloat01()*3.0)
 		default:
-			target = round2(5.50 + mrand.Float64()*18.0)
+			target = round2(5.50 + cryptoFloat01()*18.0)
 		}
-		joinDelay := int64(200 + mrand.Intn(int(crashBettingWindow.Milliseconds())-600))
+		joinDelay := int64(200 + cryptoIntn(int(crashBettingWindow.Milliseconds())-600))
 		out = append(out, &CrashPlayerBet{
 			UserID:      fmt.Sprintf("bot_%d_%d", c.roundID, i),
 			Username:    name,
@@ -324,14 +332,15 @@ func (c *CrashEngine) settleUserCrashLoss(b *CrashPlayerBet) *BetRecord {
 func (c *CrashEngine) snapshotLocked() CrashSnapshot {
 	now := time.Now()
 	var elapsedMs, countdownMs int64
-	if c.phase == "running" {
+	switch c.phase {
+	case "running":
 		elapsedMs = now.Sub(c.startedAt).Milliseconds()
-	} else if c.phase == "betting" {
+	case "betting":
 		countdownMs = c.betEndsAt.Sub(now).Milliseconds()
 		if countdownMs < 0 {
 			countdownMs = 0
 		}
-	} else if c.phase == "crashed" {
+	case "crashed":
 		countdownMs = c.crashEndsAt.Sub(now).Milliseconds()
 		if countdownMs < 0 {
 			countdownMs = 0
@@ -401,8 +410,14 @@ func (a *App) handleCrashStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 
 	// Send immediate snapshot
-	snapBytes, _ := json.Marshal(a.crash.Snapshot())
-	fmt.Fprintf(w, "data: %s\n\n", snapBytes)
+	snapBytes, err := json.Marshal(a.crash.Snapshot())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not encode crash snapshot")
+		return
+	}
+	if _, err := fmt.Fprintf(w, "data: %s\n\n", snapBytes); err != nil {
+		return
+	}
 	flusher.Flush()
 
 	ch := a.crash.Subscribe()
@@ -416,7 +431,9 @@ func (a *App) handleCrashStream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			fmt.Fprintf(w, "data: %s\n\n", msg)
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {
+				return
+			}
 			flusher.Flush()
 		}
 	}

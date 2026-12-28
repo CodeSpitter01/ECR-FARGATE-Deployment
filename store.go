@@ -142,7 +142,11 @@ func sha256Hex(s string) string {
 }
 
 func newStore(path string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
 	s := &Store{
@@ -216,10 +220,22 @@ func (s *Store) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// #nosec G703 -- the directory and name come from DATA_PATH at process startup, not request input.
+	tmpFile, err := os.CreateTemp(filepath.Dir(s.path), "."+filepath.Base(s.path)+"-*.tmp")
+	if err != nil {
 		return err
 	}
+	tmp := tmpFile.Name()
+	// #nosec G703 -- tmp is the generated same-directory temporary file.
+	defer func() { _ = os.Remove(tmp) }()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		return err
+	}
+	// #nosec G703 -- s.path is an absolute startup configuration path, not request input.
 	return os.Rename(tmp, s.path)
 }
 

@@ -91,7 +91,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Wager (Stake Clone) running at http://localhost:%s", port)
+		log.Print("Wager (Stake Clone) server starting")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server error: %v", err)
 		}

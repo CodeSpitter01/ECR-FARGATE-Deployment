@@ -267,8 +267,14 @@ func (a *App) handleFeedStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	snapBytes, _ := json.Marshal(map[string]any{"snapshot": a.feed.Snapshot()})
-	fmt.Fprintf(w, "data: %s\n\n", snapBytes)
+	snapBytes, err := json.Marshal(map[string]any{"snapshot": a.feed.Snapshot()})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not encode feed snapshot")
+		return
+	}
+	if _, err := fmt.Fprintf(w, "data: %s\n\n", snapBytes); err != nil {
+		return
+	}
 	flusher.Flush()
 
 	ch := a.feed.Subscribe()
@@ -282,7 +288,9 @@ func (a *App) handleFeedStream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			fmt.Fprintf(w, "data: %s\n\n", msg)
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {
+				return
+			}
 			flusher.Flush()
 		}
 	}

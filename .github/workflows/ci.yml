@@ -454,45 +454,69 @@ jobs:
 
       - name: Allow runner IP temporarily and print live webapp result
         run: |
-          set -euo pipefail
-          ENI_ID=$(aws ecs describe-tasks \
-            --cluster "${ECS_CLUSTER}" \
-            --tasks "${TASK_ARN}" \
-            --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" \
-            --output text)
-          test -n "${ENI_ID}" && [ "${ENI_ID}" != "None" ] || { echo "FAIL: No ENI attached to task."; exit 1; }
+             set -euo pipefail
+             ENI_ID=$(aws ecs describe-tasks \
+               --cluster "${ECS_CLUSTER}" \
+               --tasks "${TASK_ARN}" \
+               --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" \
+               --output text)
+             test -n "${ENI_ID}" && [ "${ENI_ID}" != "None" ] || { echo "FAIL: No ENI attached to task."; exit 1; }
 
-          PUBLIC_IP=$(aws ec2 describe-network-interfaces \
-            --network-interface-ids "${ENI_ID}" \
-            --query 'NetworkInterfaces[0].Association.PublicIp' \
-            --output text)
-          test -n "${PUBLIC_IP}" && [ "${PUBLIC_IP}" != "None" ] || { echo "FAIL: Task has no Public IP (check public subnet)."; exit 1; }
+             PUBLIC_IP=$(aws ec2 describe-network-interfaces \
+               --network-interface-ids "${ENI_ID}" \
+               --query 'NetworkInterfaces[0].Association.PublicIp' \
+               --output text)
+             test -n "${PUBLIC_IP}" && [ "${PUBLIC_IP}" != "None" ] || { echo "FAIL: Task has no Public IP (check public subnet)."; exit 1; }
 
-          RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
-          test -n "${RUNNER_IP}" || { echo "FAIL: Could not detect runner IP."; exit 1; }
-          echo "RUNNER_IP=${RUNNER_IP}" >> "$GITHUB_ENV"
+             RUNNER_IP=$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')
+             test -n "${RUNNER_IP}" || { echo "FAIL: Could not detect runner IP."; exit 1; }
+             echo "RUNNER_IP=${RUNNER_IP}" >> "$GITHUB_ENV"
 
-          aws ec2 authorize-security-group-ingress \
-            --group-id "${ECS_SECURITY_GROUP_ID}" \
-            --protocol tcp \
-            --port "${APP_PORT}" \
-            --cidr "${RUNNER_IP}/32"
+             aws ec2 authorize-security-group-ingress \
+               --group-id "${ECS_SECURITY_GROUP_ID}" \
+               --protocol tcp \
+               --port "${APP_PORT}" \
+               --cidr "${RUNNER_IP}/32"
 
-          echo "Testing http://${PUBLIC_IP}:${APP_PORT} ..."
-          for i in $(seq 1 15); do
-            API_BODY=$(curl -fsS "http://${PUBLIC_IP}:${APP_PORT}/api/auth/me" 2>/dev/null || true)
-            HOME_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://${PUBLIC_IP}:${APP_PORT}/" || echo "000")
-            if [ -n "${API_BODY}" ] && [ "${HOME_CODE}" = "200" ]; then
-              echo "PASS: Wager is LIVE on attempt ${i} -> http://${PUBLIC_IP}:${APP_PORT}"
-              echo "  GET / -> HTTP ${HOME_CODE}"
-              echo "  GET /api/auth/me -> ${API_BODY}"
-              exit 0
-            fi
-            sleep 2
-          done
+             # Allow brief security group propagation before the first request
+             sleep 3
 
-          echo "FAIL: Timed out reaching http://${PUBLIC_IP}:${APP_PORT}"
-          exit 1
+             API_ERR=$(mktemp)
+             HOME_ERR=$(mktemp)
+             trap 'rm -f "${API_ERR}" "${HOME_ERR}"' EXIT
+
+             echo "Testing http://${PUBLIC_IP}:${APP_PORT} ..."
+             for i in $(seq 1 15); do
+               API_BODY=$(curl -fsS --connect-timeout 5 --max-time 8 \
+                 "http://${PUBLIC_IP}:${APP_PORT}/api/auth/me" 2>"${API_ERR}" || true)
+               HOME_CODE=$(curl -sS --connect-timeout 5 --max-time 8 \
+                 -o /dev/null -w "%{http_code}" \
+                 "http://${PUBLIC_IP}:${APP_PORT}/" 2>"${HOME_ERR}" || true)
+               HOME_CODE="${HOME_CODE:-000}"
+
+               echo "Attempt ${i}/15: GET / -> HTTP ${HOME_CODE} | /api/auth/me len=${#API_BODY}"
+               if [ -n "${API_BODY}" ] && [ "${HOME_CODE}" = "200" ]; then
+                 echo "PASS: Wager is LIVE on attempt ${i} -> http://${PUBLIC_IP}:${APP_PORT}"
+                 echo "  GET / -> HTTP ${HOME_CODE}"
+                 echo "  GET /api/auth/me -> ${API_BODY}"
+                 exit 0
+               fi
+
+               if [ -s "${API_ERR}" ]; then
+                 echo "  /api/auth/me error: $(tr '\n' ' ' < "${API_ERR}")"
+               fi
+               if [ -s "${HOME_ERR}" ]; then
+                 echo "  / error: $(tr '\n' ' ' < "${HOME_ERR}")"
+               fi
+               sleep 3
+             done
+
+             echo "FAIL: Timed out reaching http://${PUBLIC_IP}:${APP_PORT}. Task status:"
+             aws ecs describe-tasks \
+               --cluster "${ECS_CLUSTER}" \
+               --tasks "${TASK_ARN}" \
+               --query 'tasks[0].{lastStatus:lastStatus,healthStatus:healthStatus,stoppedReason:stoppedReason,containerExitCode:containers[0].exitCode,containerReason:containers[0].reason}'
+             exit 1
 
       - name: Clean up temporary SG rule and test task
         if: always()

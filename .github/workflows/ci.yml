@@ -486,7 +486,7 @@ jobs:
              trap 'rm -f "${API_ERR}" "${HOME_ERR}"' EXIT
 
              echo "Testing http://${PUBLIC_IP}:${APP_PORT} ..."
-             for i in $(seq 1 15); do
+             for i in $(seq 1 3); do
                API_BODY=$(curl -fsS --connect-timeout 5 --max-time 8 \
                  "http://${PUBLIC_IP}:${APP_PORT}/api/auth/me" 2>"${API_ERR}" || true)
                HOME_CODE=$(curl -sS --connect-timeout 5 --max-time 8 \
@@ -494,7 +494,7 @@ jobs:
                  "http://${PUBLIC_IP}:${APP_PORT}/" 2>"${HOME_ERR}" || true)
                HOME_CODE="${HOME_CODE:-000}"
 
-               echo "Attempt ${i}/15: GET / -> HTTP ${HOME_CODE} | /api/auth/me len=${#API_BODY}"
+               echo "Attempt ${i}/3: GET / -> HTTP ${HOME_CODE} | /api/auth/me len=${#API_BODY}"
                if [ -n "${API_BODY}" ] && [ "${HOME_CODE}" = "200" ]; then
                  echo "PASS: Wager is LIVE on attempt ${i} -> http://${PUBLIC_IP}:${APP_PORT}"
                  echo "  GET / -> HTTP ${HOME_CODE}"

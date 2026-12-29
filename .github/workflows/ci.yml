@@ -21,7 +21,7 @@ env:
   ECS_TASK_DEF: wager-task
   ECS_SUBNET_IDS: subnet-0186207b76422430d,subnet-081a96c4312860e8d,subnet-00e971253e2f3a451
   ECS_SECURITY_GROUP_ID: sg-0c0e2ee90871c5c95
-  STOP_TASK_AFTER_TEST: "true" # Change to "false" to keep the task running after the check
+  STOP_TASK_AFTER_TEST: "false" # Change to "false" to keep the task running after the check
 
 jobs:
   # ============================================================
@@ -329,7 +329,7 @@ jobs:
         run: docker logout "${ECR_REGISTRY}" || true
 
   # ============================================================
-  # STAGE 6: Deploy to ECS Fargate & Live Alive Check
+  # STAGE 6: Auto-Provision ECS Resources, Deploy & Live Test
   # ============================================================
   stage-6-ecs-fargate-test:
     name: "Stage 6: ECS Fargate Live Test"
@@ -343,10 +343,87 @@ jobs:
 
     steps:
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4 # Match the tag already passing in Stage 5
+        uses: aws-actions/configure-aws-credentials@v4 # Match the tag passing in Stage 5
         with:
-          role-to-assume: ${{ env.AWS_IAM_ROLE }}
+          role-to-assume: ${{ secrets.AWS_IAM_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Ensure ECS cluster exists
+        run: |
+          set -euo pipefail
+          CLUSTER_STATUS=$(aws ecs describe-clusters \
+            --clusters "${ECS_CLUSTER}" \
+            --region "${AWS_REGION}" \
+            --query 'clusters[0].status' \
+            --output text 2>/dev/null || echo "None")
+
+          if [ "${CLUSTER_STATUS}" = "ACTIVE" ]; then
+            echo "Cluster '${ECS_CLUSTER}' is already ACTIVE."
+            exit 0
+          fi
+
+          echo "Creating Fargate cluster '${ECS_CLUSTER}' in ${AWS_REGION}..."
+          aws ecs create-cluster \
+            --cluster-name "${ECS_CLUSTER}" \
+            --capacity-providers FARGATE \
+            --region "${AWS_REGION}"
+
+      - name: Ensure ECS task definition exists
+        run: |
+          set -euo pipefail
+          TASK_STATUS=$(aws ecs describe-task-definition \
+            --task-definition "${ECS_TASK_DEF}" \
+            --region "${AWS_REGION}" \
+            --query 'taskDefinition.status' \
+            --output text 2>/dev/null || echo "None")
+
+          if [ "${TASK_STATUS}" = "ACTIVE" ]; then
+            echo "Task definition '${ECS_TASK_DEF}' is already ACTIVE."
+            exit 0
+          fi
+
+          echo "Registering task definition '${ECS_TASK_DEF}' in ${AWS_REGION}..."
+          cat <<EOF > task-def.json
+          {
+            "family": "${ECS_TASK_DEF}",
+            "requiresCompatibilities": ["FARGATE"],
+            "networkMode": "awsvpc",
+            "cpu": "256",
+            "memory": "512",
+            "runtimePlatform": {
+              "cpuArchitecture": "ARM64",
+              "operatingSystemFamily": "LINUX"
+            },
+            "containerDefinitions": [
+              {
+                "name": "wager",
+                "image": "${ECR_REPO_URI}:${ECR_IMAGE_TAG}",
+                "essential": true,
+                "portMappings": [
+                  {
+                    "containerPort": ${APP_PORT},
+                    "hostPort": ${APP_PORT},
+                    "protocol": "tcp"
+                  }
+                ],
+                "healthCheck": {
+                  "command": [
+                    "CMD-SHELL",
+                    "wget -q -O /dev/null http://127.0.0.1:${APP_PORT}/api/auth/me || exit 1"
+                  ],
+                  "interval": 30,
+                  "timeout": 5,
+                  "retries": 3,
+                  "startPeriod": 10
+                }
+              }
+            ]
+          }
+          EOF
+
+          aws ecs register-task-definition \
+            --region "${AWS_REGION}" \
+            --cli-input-json file://task-def.json
 
       - name: Launch Fargate task and wait for RUNNING
         run: |
@@ -375,7 +452,7 @@ jobs:
             exit 1
           fi
 
-      - name: Allow runner IP temporarily and verify app is alive
+      - name: Allow runner IP temporarily and print live webapp result
         run: |
           set -euo pipefail
           ENI_ID=$(aws ecs describe-tasks \
@@ -403,9 +480,12 @@ jobs:
 
           echo "Testing http://${PUBLIC_IP}:${APP_PORT} ..."
           for i in $(seq 1 15); do
-            if curl -fsS "http://${PUBLIC_IP}:${APP_PORT}/api/auth/me" > /dev/null && \
-               curl -fsS "http://${PUBLIC_IP}:${APP_PORT}/" > /dev/null; then
-              echo "PASS: Wager is alive on attempt ${i} (http://${PUBLIC_IP}:${APP_PORT})"
+            API_BODY=$(curl -fsS "http://${PUBLIC_IP}:${APP_PORT}/api/auth/me" 2>/dev/null || true)
+            HOME_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://${PUBLIC_IP}:${APP_PORT}/" || echo "000")
+            if [ -n "${API_BODY}" ] && [ "${HOME_CODE}" = "200" ]; then
+              echo "PASS: Wager is LIVE on attempt ${i} -> http://${PUBLIC_IP}:${APP_PORT}"
+              echo "  GET / -> HTTP ${HOME_CODE}"
+              echo "  GET /api/auth/me -> ${API_BODY}"
               exit 0
             fi
             sleep 2

@@ -29,7 +29,7 @@ jobs:
   # ============================================================
   stage-1-code-security:
     name: "Stage 1: Code Security"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout repository (full history for gitleaks)
@@ -86,7 +86,7 @@ jobs:
   stage-2-container-security:
     name: "Stage 2: Container Security"
     needs: stage-1-code-security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout repository
@@ -139,7 +139,7 @@ jobs:
   stage-3-runtime-hardening:
     name: "Stage 3: Runtime Hardening & Tests"
     needs: stage-2-container-security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout repository
@@ -218,7 +218,7 @@ jobs:
   stage-4-dast-zap:
     name: "Stage 4: OWASP ZAP DAST"
     needs: stage-3-runtime-hardening
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Download scanned image artifact
@@ -291,7 +291,7 @@ jobs:
     name: "Stage 5: Push to ECR Public"
     needs: stage-4-dast-zap
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       id-token: write
@@ -335,7 +335,7 @@ jobs:
     name: "Stage 6: ECS Fargate Live Test"
     needs: stage-5-push-ecr
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
       contents: read

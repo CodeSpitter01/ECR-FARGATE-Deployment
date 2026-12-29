@@ -17,6 +17,11 @@ env:
   ECR_REPO_URI: public.ecr.aws/l8l3n4o5/game-check
   ECR_IMAGE_TAG: wager
   AWS_IAM_ROLE: arn:aws:iam::366339682200:role/GitHubActionsDeployRole
+  ECS_CLUSTER: wager-cluster
+  ECS_TASK_DEF: wager-task
+  ECS_SUBNET_IDS: subnet-0186207b76422430d,subnet-081a96c4312860e8d,subnet-00e971253e2f3a451
+  ECS_SECURITY_GROUP_ID: sg-0c0e2ee90871c5c95
+  STOP_TASK_AFTER_TEST: "true" # Change to "false" to keep the task running after the check
 
 jobs:
   # ============================================================
@@ -322,3 +327,107 @@ jobs:
       - name: Log out of Amazon ECR Public
         if: always()
         run: docker logout "${ECR_REGISTRY}" || true
+
+  # ============================================================
+  # STAGE 6: Deploy to ECS Fargate & Live Alive Check
+  # ============================================================
+  stage-6-ecs-fargate-test:
+    name: "Stage 6: ECS Fargate Live Test"
+    needs: stage-5-push-ecr
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4 # Match the tag already passing in Stage 5
+        with:
+          role-to-assume: ${{ env.AWS_IAM_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Launch Fargate task and wait for RUNNING
+        run: |
+          set -euo pipefail
+          RUN_OUT=$(aws ecs run-task \
+            --cluster "${ECS_CLUSTER}" \
+            --task-definition "${ECS_TASK_DEF}" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[${ECS_SUBNET_IDS}],securityGroups=[${ECS_SECURITY_GROUP_ID}],assignPublicIp=ENABLED}")
+
+          TASK_ARN=$(echo "${RUN_OUT}" | jq -r '.tasks[0].taskArn // empty')
+          if [ -z "${TASK_ARN}" ]; then
+            echo "FAIL: run-task did not start a task:"
+            echo "${RUN_OUT}" | jq '.failures'
+            exit 1
+          fi
+          echo "TASK_ARN=${TASK_ARN}" >> "$GITHUB_ENV"
+          echo "Started task: ${TASK_ARN}"
+
+          if ! aws ecs wait tasks-running --cluster "${ECS_CLUSTER}" --tasks "${TASK_ARN}"; then
+            echo "FAIL: Task did not reach RUNNING. Details:"
+            aws ecs describe-tasks \
+              --cluster "${ECS_CLUSTER}" \
+              --tasks "${TASK_ARN}" \
+              --query 'tasks[0].{lastStatus:lastStatus,stoppedReason:stoppedReason,containerReason:containers[0].reason,exitCode:containers[0].exitCode}'
+            exit 1
+          fi
+
+      - name: Allow runner IP temporarily and verify app is alive
+        run: |
+          set -euo pipefail
+          ENI_ID=$(aws ecs describe-tasks \
+            --cluster "${ECS_CLUSTER}" \
+            --tasks "${TASK_ARN}" \
+            --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" \
+            --output text)
+          test -n "${ENI_ID}" && [ "${ENI_ID}" != "None" ] || { echo "FAIL: No ENI attached to task."; exit 1; }
+
+          PUBLIC_IP=$(aws ec2 describe-network-interfaces \
+            --network-interface-ids "${ENI_ID}" \
+            --query 'NetworkInterfaces[0].Association.PublicIp' \
+            --output text)
+          test -n "${PUBLIC_IP}" && [ "${PUBLIC_IP}" != "None" ] || { echo "FAIL: Task has no Public IP (check public subnet)."; exit 1; }
+
+          RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          test -n "${RUNNER_IP}" || { echo "FAIL: Could not detect runner IP."; exit 1; }
+          echo "RUNNER_IP=${RUNNER_IP}" >> "$GITHUB_ENV"
+
+          aws ec2 authorize-security-group-ingress \
+            --group-id "${ECS_SECURITY_GROUP_ID}" \
+            --protocol tcp \
+            --port "${APP_PORT}" \
+            --cidr "${RUNNER_IP}/32"
+
+          echo "Testing http://${PUBLIC_IP}:${APP_PORT} ..."
+          for i in $(seq 1 15); do
+            if curl -fsS "http://${PUBLIC_IP}:${APP_PORT}/api/auth/me" > /dev/null && \
+               curl -fsS "http://${PUBLIC_IP}:${APP_PORT}/" > /dev/null; then
+              echo "PASS: Wager is alive on attempt ${i} (http://${PUBLIC_IP}:${APP_PORT})"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "FAIL: Timed out reaching http://${PUBLIC_IP}:${APP_PORT}"
+          exit 1
+
+      - name: Clean up temporary SG rule and test task
+        if: always()
+        run: |
+          set -uo pipefail
+          if [ -n "${RUNNER_IP:-}" ]; then
+            aws ec2 revoke-security-group-ingress \
+              --group-id "${ECS_SECURITY_GROUP_ID}" \
+              --protocol tcp \
+              --port "${APP_PORT}" \
+              --cidr "${RUNNER_IP}/32" || true
+          fi
+          if [ "${STOP_TASK_AFTER_TEST}" = "true" ] && [ -n "${TASK_ARN:-}" ]; then
+            aws ecs stop-task \
+              --cluster "${ECS_CLUSTER}" \
+              --task "${TASK_ARN}" \
+              --reason "CI live test complete" || true
+          fi
